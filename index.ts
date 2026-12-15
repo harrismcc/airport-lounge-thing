@@ -1,7 +1,7 @@
 // Records every lounge's WaitWell queue every minute into DuckDB for analysis.
-import { DuckDBInstance, listValue, type DuckDBConnection, type DuckDBValue } from "@duckdb/node-api";
+import { DuckDBInstance, type DuckDBConnection, type DuckDBValue } from "@duckdb/node-api";
 import { LOUNGES, OAK, type Lounge } from "./lib/lounges";
-import { getQueueStatus, getSiteState } from "./lib/waitwell";
+import { getSiteState, WaitWellError } from "./lib/waitwell";
 
 const DB_PATH = process.env.DB_PATH ?? "lounges.duckdb";
 
@@ -46,58 +46,105 @@ function stateRow(lounge: Lounge, data: any, takenAt: string): DuckDBValue[] {
     queue?.MaxQueueSize ?? null,
     hours?.OpenTime ?? null,
     hours?.CloseTime ?? null,
-    listValue(joinTypes),
+    JSON.stringify(joinTypes), // a JSON string, since DuckDB can't bind an empty list without a type
     JSON.stringify(data),
   ];
 }
 
+// When to next poll each lounge (ms). Closed lounges report frozen numbers, so they're polled every
+// 15 minutes, and every minute from 5 minutes before today's opening time.
+const nextPoll = new Map<number, number>();
+const MINUTE = 60_000;
+
+function minutesUntilOpen(lounge: Lounge, openTime: string | null): number | null {
+  if (!openTime) return null;
+  const [h, m] = new Date().toLocaleTimeString("en-GB", { timeZone: lounge.timeZone, hour12: false }).split(":").map(Number);
+  const [oh, om] = openTime.split(":").map(Number);
+  return (oh! * 60 + om! - (h! * 60 + m!) + 1440) % 1440;
+}
+
+// A 403 or 429 means WaitWell is blocking or throttling this IP, so stop all requests for a while
+// instead of retrying every lounge every minute.
+let pausedUntil = 0;
+let backoff = 5 * MINUTE;
+
+const READING_SQL =
+  "INSERT INTO readings (round_at, taken_at, site_id, open, waiting, wait_minutes, message, seconds_per_position) VALUES ($1::TIMESTAMPTZ, $2::TIMESTAMPTZ, $3, $4, $5, $6, $7, $8)";
+const STATE_SQL =
+  "INSERT INTO lounge_state_changes VALUES ($1::TIMESTAMPTZ, $2, $3, $4, $5, $6, $7, from_json($8, '[\"VARCHAR\"]'), $9)";
+
 async function takeReadings() {
+  if (Date.now() < pausedUntil) return;
   // Shared by every lounge in this round, so cross-lounge comparisons line up exactly.
   const roundAt = new Date().toISOString();
   const rows: DuckDBValue[][] = [];
   const stateRows: DuckDBValue[][] = [];
+  let polled = 0;
+  let skipped = 0;
   // One lounge at a time so WaitWell doesn't see a burst of requests.
   for (const lounge of LOUNGES) {
+    if (Date.now() < (nextPoll.get(lounge.siteId) ?? 0)) {
+      skipped++;
+      continue;
+    }
+    polled++;
     const takenAt = new Date().toISOString();
-    // Same timestamp as the reading, so the reading joins to the state it was taken under.
-    let secondsPerPosition = null;
     try {
+      // client/state carries both the live queue and the config, so it's the only call per lounge.
       const data = await getSiteState(lounge);
-      secondsPerPosition = data.Queues.find((q: any) => q.id === lounge.queueId)?.TimePerPositionEstimate ?? null;
+      const q = data.Queues.find((q: any) => q.id === lounge.queueId);
+      if (!q) throw new Error(`queue ${lounge.queueId} missing from client/state`);
+      const reading = {
+        open: q.QueueOpen,
+        waiting: q.NumberWaiting,
+        waitMinutes: q.CurrentWaitTime == null ? undefined : Math.round(q.CurrentWaitTime / 60), // seconds here
+        secondsPerPosition: q.TimePerPositionEstimate,
+      };
+      const missing = Object.entries(reading).filter(([, v]) => v == null).map(([k]) => k);
+      if (missing.length) console.warn(takenAt, `${lounge.name} reading is missing ${missing.join(", ")}`);
+      rows.push([
+        roundAt, takenAt, lounge.siteId, reading.open ?? null, reading.waiting ?? null,
+        reading.waitMinutes ?? null, null, reading.secondsPerPosition ?? null,
+      ]);
+      // Same timestamp as the reading, so the reading joins to the state it was taken under.
       const row = stateRow(lounge, data, takenAt);
       const json = row.at(-1) as string;
       if (lastState.get(lounge.siteId) !== json) {
         stateRows.push(row);
         lastState.set(lounge.siteId, json);
       }
+      if (!q.QueueOpen) {
+        const untilOpen = minutesUntilOpen(lounge, row[5] as string | null);
+        const wait = untilOpen == null ? 15 : Math.min(15, Math.max(1, untilOpen - 5));
+        nextPoll.set(lounge.siteId, Date.now() + wait * MINUTE - 5_000);
+      } else nextPoll.delete(lounge.siteId);
     } catch (err) {
-      console.error(takenAt, `${lounge.name} state failed:`, err);
-    }
-    try {
-      const s = await getQueueStatus(lounge);
-      rows.push([roundAt, takenAt, lounge.siteId, s.open, s.waiting, s.waitMinutes, s.message, secondsPerPosition]);
-    } catch (err) {
-      console.error(takenAt, `${lounge.name} reading failed:`, err);
+      console.error(takenAt, `${lounge.name} failed:`, err);
+      if (err instanceof WaitWellError && (err.status === 403 || err.status === 429)) {
+        pausedUntil = Date.now() + backoff;
+        console.error(`WaitWell returned ${err.status}; pausing all requests for ${backoff / MINUTE} min`);
+        backoff = Math.min(backoff * 2, 60 * MINUTE);
+        break;
+      }
     }
   }
+  if (rows.length) backoff = 5 * MINUTE;
+  // Each row is written on its own, so one bad lounge can't keep the others from being saved.
+  let saved = 0;
   await withDb(async (db) => {
-    await db.run("BEGIN");
-    for (const row of rows) {
-      await db.run(
-        "INSERT INTO readings (round_at, taken_at, site_id, open, waiting, wait_minutes, message, seconds_per_position) VALUES ($1::TIMESTAMPTZ, $2::TIMESTAMPTZ, $3, $4, $5, $6, $7, $8)",
-        row,
-      );
+    for (const [sql, batch] of [[READING_SQL, rows], [STATE_SQL, stateRows]] as const) {
+      for (const row of batch) {
+        try {
+          await db.run(sql, row);
+          if (batch === rows) saved++;
+        } catch (err) {
+          console.error(new Date().toISOString(), `insert failed for site ${batch === rows ? row[2] : row[1]}:`, err, row);
+        }
+      }
     }
-    for (const row of stateRows) {
-      await db.run(
-        "INSERT INTO lounge_state_changes VALUES ($1::TIMESTAMPTZ, $2, $3, $4, $5, $6, $7, $8, $9)",
-        row,
-      );
-    }
-    await db.run("COMMIT");
   });
   console.log(
-    `${new Date().toISOString()} recorded ${rows.length}/${LOUNGES.length} lounges, ${stateRows.length} state changes`,
+    `${new Date().toISOString()} recorded ${saved}/${polled} lounges polled (${skipped} closed and skipped), ${stateRows.length} state changes`,
   );
 }
 
@@ -107,7 +154,7 @@ await withDb(async (db) => {
     open BOOLEAN,
     waiting INTEGER,
     wait_minutes INTEGER,
-    message VARCHAR
+    message VARCHAR -- locationstatus's text; null since readings come from client/state only
   )`);
   // Readings from before multi-lounge support are all OAK.
   await db.run(`ALTER TABLE readings ADD COLUMN IF NOT EXISTS site_id INTEGER DEFAULT ${OAK.siteId}`);

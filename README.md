@@ -11,7 +11,7 @@ docker run -d --name lounge-recorder --restart unless-stopped \
   -v lounge-data:/data ghcr.io/harrismcc/airport-lounge-thing:latest
 ```
 
-It takes a reading of every lounge right away, then once a minute, and keeps running (and restarts after a crash or reboot) until you stop it. The database lives in the `lounge-data` volume, so it survives restarts and upgrades.
+It takes a reading of every lounge right away, then once a minute (closed lounges every 15 minutes, and every minute from 5 minutes before opening), and keeps running (and restarts after a crash or reboot) until you stop it. The database lives in the `lounge-data` volume, so it survives restarts and upgrades.
 
 | To | Run |
 | --- | --- |
@@ -61,7 +61,7 @@ When running without Docker, you can query the live file: the service only opens
 
 ### Tables
 
-- `readings`: one row per lounge per minute, keyed by `site_id`. Times are stored as UTC instants: `round_at` is shared by every lounge in a round (use it to compare lounges at the same moment), `taken_at` is when that lounge was actually read. `seconds_per_position` is WaitWell's estimate of how long each person ahead of you adds.
+- `readings`: one row per lounge per minute, keyed by `site_id`. Times are stored as UTC instants: `round_at` is shared by every lounge in a round (use it to compare lounges at the same moment), `taken_at` is when that lounge was actually read. `seconds_per_position` is WaitWell's estimate of how long each person ahead of you adds. `message` is only set on readings before Dec 2026.
 - `lounges`: name, airport, time zone; rewritten from `lib/lounges.ts` at startup.
 - `lounge_state_changes`: one row each time a lounge's WaitWell config changes (checked every minute): whether the queue is open or closed, today's hours, max queue size, which entry types (Priority Pass, etc.) can join online, and the full `client/state` JSON.
 - `readings_local` (view): `readings` joined with `lounges`, plus `local_time`, `local_hour`, and `local_dow` (1 = Monday) in each lounge's own time zone, and the `queue_closed` and `online_join_types` in effect at that reading.
