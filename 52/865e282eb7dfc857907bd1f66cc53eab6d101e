@@ -1,0 +1,40 @@
+index.ts
+  s_44edb054353594::t_6192c936ef7982 135
+  s_a7172b78628755::t_2afe6f4d703bb5 2,4,49,54-75,77,82-83,86-90,93,95-109,116-120,122-128,131-133,136-143,147,157
+LEARNINGS.md
+  s_3b996b2492bb89::t_2520efba4ea917 12-14
+README.md
+  s_3b996b2492bb89::t_fe03ef882492b1 14,64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "52865e282eb7dfc857907bd1f66cc53eab6d101e",
+  "prompts": {},
+  "sessions": {
+    "s_3b996b2492bb89": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035ExseAemNvd94iZvc54I",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_44edb054353594": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035ExrIbCKAcc1Avm0MFyK",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_a7172b78628755": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035ExsDKHSRtfEFFMYr5W9",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    }
+  }
+}
