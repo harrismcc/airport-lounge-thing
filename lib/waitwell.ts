@@ -2,6 +2,7 @@
 // See LEARNINGS.md for why the API is called this way.
 
 import { OAK, type Lounge } from "./lounges";
+import { fetchReading, type Scraper } from "./scraper";
 
 // Everything except getQueueStatus is OAK-only for now.
 const QUEUE_ID = OAK.queueId;
@@ -29,10 +30,12 @@ class Session {
 
   constructor(private siteId = OAK.siteId) {}
 
-  async request(path: string, init: { method?: string; body?: unknown } = {}): Promise<any> {
-    const res = await fetch(`https://api.waitwell.us/api/${this.siteId}/${path}`, {
+  async request(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<any> {
+    const url = `https://api.waitwell.us/api/${this.siteId}/${path}`;
+    const options = {
       method: init.method ?? "GET",
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      signal: init.signal,
       headers: {
         "user-agent":
           "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
@@ -42,7 +45,8 @@ class Session {
         "content-type": "application/json",
         cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; "),
       },
-    });
+    };
+    const res = init.signal ? await fetchReading(url, options) : await fetch(url, options);
     for (const c of res.headers.getSetCookie()) {
       const [pair] = c.split(";");
       const i = pair!.indexOf("=");
@@ -50,7 +54,9 @@ class Session {
     }
     const body = await res.json().catch(() => null);
     // Errors often come back as HTTP 200 with success:false.
-    if (!body?.success) throw new WaitWellError(res.status, body);
+    if (!body || typeof body !== "object" || !("success" in body) || !body.success) {
+      throw new WaitWellError(res.status, body);
+    }
     return body;
   }
 }
@@ -68,8 +74,39 @@ export async function getQueueStatus(lounge: Lounge = OAK): Promise<QueueStatus>
 }
 
 /** The site's raw client/state config: queues, hours, entry types, settings. */
-export async function getSiteState(lounge: Lounge = OAK): Promise<any> {
-  return (await new Session(lounge.siteId).request("client/state")).data;
+export async function getSiteState(lounge: Lounge = OAK, signal?: AbortSignal): Promise<any> {
+  return (await new Session(lounge.siteId).request("client/state", { signal })).data;
+}
+
+export function waitwell(lounge: Lounge): Scraper {
+  return {
+    provider: "waitwell",
+    externalId: String(lounge.siteId),
+    async read(signal) {
+      const data = await getSiteState(lounge, signal);
+      const q = data.Queues.find((queue: any) => queue.id === lounge.queueId);
+      if (!q) throw new Error(`queue ${lounge.queueId} missing from client/state`);
+      const hours = Object.values<{ OpenTime: string; CloseTime: string }>(q.QueueHours ?? {})[0];
+      return {
+        reading: {
+          // WaitWell mixes boolean and numeric flags across locations.
+          open: q.QueueOpen === 0 ? false : q.QueueOpen === 1 ? true : q.QueueOpen,
+          waiting: q.NumberWaiting,
+          waitSeconds: q.CurrentWaitTime,
+          secondsPerPosition: q.TimePerPositionEstimate,
+        },
+        state: {
+          queueClosed: q.QueueClosed == null ? undefined : q.QueueClosed === 1,
+          maxQueueSize: q.MaxQueueSize,
+          openTime: hours?.OpenTime,
+          closeTime: hours?.CloseTime,
+          onlineJoinTypes: data.JoinServiceTypes.filter(
+            (t: any) => t.Queue_id === lounge.queueId && t.Enabled && t.AllowOnlineJoin && !t.Hidden,
+          ).map((t: any) => t.Name),
+        },
+      };
+    },
+  };
 }
 
 export async function getQueueLength(): Promise<number> {

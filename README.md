@@ -1,6 +1,6 @@
 # airport-lounge-thing
 
-Records the waitlist of every airport lounge on WaitWell every minute into a DuckDB database, so you can analyze how busy each lounge gets over time. It covers 32 lounges: Escape Lounges in the US, UK, and Australia, plus Plaza Premium at MCO.
+Records airport lounge queues in DuckDB every minute. Tracks 32 WaitWell locations (Escape Lounges and Plaza Premium at MCO) and The Club SFO on Waitwhile. SFO uses aggregate location status and needs no visitor link.
 
 ## Run it
 
@@ -62,12 +62,26 @@ When running without Docker, you can query the live file: the service only opens
 ### Tables
 
 - `readings`: one row per lounge per minute, keyed by `site_id`. Times are stored as UTC instants: `round_at` is shared by every lounge in a round (use it to compare lounges at the same moment), `taken_at` is when that lounge was actually read. `seconds_per_position` is WaitWell's estimate of how long each person ahead of you adds. `message` is only set on readings before Dec 2026.
-- `lounges`: name, airport, time zone; rewritten from `lib/lounges.ts` at startup.
-- `lounge_state_changes`: one row each time a lounge's WaitWell config changes (checked every minute): whether the queue is open or closed, today's hours, max queue size, which entry types (Priority Pass, etc.) can join online, and the full `client/state` JSON.
+- `lounges`: name, airport, time zone, provider and external ID. Existing WaitWell site IDs stay unchanged. SFO uses local `site_id` -1.
+- `lounge_state_changes`: one row when the reported queue status, hours, maximum size or online entry types change. New state JSON uses those shared fields. Older WaitWell snapshots retain the full config. The first reading after upgrade starts a new baseline.
 - `readings_local` (view): `readings` joined with `lounges`, plus `local_time`, `local_hour`, and `local_dow` (1 = Monday) in each lounge's own time zone, and the `queue_closed` and `online_join_types` in effect at that reading.
+
+### Comparing providers
+
+Use `wait_seconds` for precise estimates and `wait_minutes` for rounded estimates including historical data. Optional fields are SQL `NULL` when unavailable. `waiting` retains the reported count, which is parties at SFO. Use `waiting_parties` and `waiting_guests` when the unit matters. Serving counts do not establish lounge occupancy. `queue_full` is separate from `open`.
+
+```sql
+SELECT local_time, waiting_parties, waiting_guests, serving_parties, serving_guests,
+       wait_lower_seconds, wait_seconds, wait_upper_seconds,
+       waiting_parties_by_size[2] AS pairs_waiting, wait_seconds_by_party_size[2] AS pair_wait
+FROM readings_local WHERE airport = 'SFO' ORDER BY taken_at DESC LIMIT 10;
+```
 
 ## Code
 
-- `index.ts`: the recording service.
+- `index.ts`: register each site with a configured `Scraper` from `lib/scraper.ts`. Each adapter performs one read, converts durations to seconds, and omits unsupported fields.
+- `lib/recorder.ts`: runs providers in parallel and sites within a provider sequentially. Retries transient reads once. A 403 or 429 pauses only that provider, respecting `Retry-After` or backing off from 5 to 60 minutes.
+- `lib/database.ts`: upgrades existing databases at startup and writes shared readings and state changes.
+- `lib/waitwhile.ts`: read-only Waitwhile location adapter. The endpoint is undocumented and can change.
 - `lib/lounges.ts`: the lounges to track, with their WaitWell site and queue IDs.
 - `lib/waitwell.ts`: unofficial WaitWell SDK: queue status and config for any lounge; join, leave, and ticket status for OAK only. See `LEARNINGS.md` for how the API works.
