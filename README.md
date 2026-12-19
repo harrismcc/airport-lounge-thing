@@ -49,6 +49,8 @@ The recorder reads `proxies.txt` at startup, one HTTP URL per line. It ignores b
 
 Keep credentials out of this public file. Set `SCRAPER_PROXIES` to a JSON array to replace the file's list. For `docker run`, also pass `-e SCRAPER_PROXIES` before the image name. Use Bun 1.4.4 as in the Docker image so a proxy refusing a CONNECT tunnel is distinguishable from a provider rejecting a read.
 
+To screen candidates, put one proxy URL per line in a file and run `bun scripts/check-proxies.ts candidates.txt`. It tests each one through a real HTTPS tunnel to both providers and prints the working ones fastest first; add `--append` to copy them into `proxies.txt`, skipping duplicates.
+
 ```bash
 export SCRAPER_PROXIES='["http://user:password@proxy-a.example:8080","http://proxy-b.example:8080"]'
 docker compose up -d
