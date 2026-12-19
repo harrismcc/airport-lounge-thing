@@ -1,5 +1,6 @@
 import { database } from "./lib/database";
 import { LOUNGES } from "./lib/lounges";
+import { proxyUrls } from "./lib/proxies";
 import { recorder } from "./lib/recorder";
 import type { Site } from "./lib/scraper";
 import { waitwell } from "./lib/waitwell";
@@ -14,7 +15,8 @@ const sites: Site[] = [
 ];
 
 const path = process.env.DB_PATH ?? "lounges.duckdb";
-const takeReadings = recorder(sites, await database(path, sites));
+const proxies = proxyUrls(process.env.SCRAPER_PROXIES, await Bun.file(`${import.meta.dir}/proxies.txt`).text());
+const takeReadings = recorder(sites, await database(path, sites), proxies);
 // Bun.cron exits the process on an unhandled rejection.
 const safeReadings = () => takeReadings().catch(err => console.error(new Date().toISOString(), "readings failed:", err));
 

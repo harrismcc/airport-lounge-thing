@@ -2,6 +2,7 @@ import { afterEach, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { database } from "./lib/database";
 import { OAK } from "./lib/lounges";
+import { proxyUrls } from "./lib/proxies";
 import { recorder, type Sample } from "./lib/recorder";
 import { waitwell } from "./lib/waitwell";
 import { waitwhile } from "./lib/waitwhile";
@@ -9,7 +10,7 @@ import { waitwhile } from "./lib/waitwhile";
 const oak = { ...OAK, scraper: waitwell(OAK) };
 const sfo = { siteId: -1, name: "The Club SFO", airport: "SFO", timeZone: "America/Los_Angeles", scraper: waitwhile("the-club-sfo") };
 const start = Date.parse("2026-12-19T22:13:00Z");
-const http: { fetch: (url: string | URL | Request, init?: RequestInit) => Promise<Response> } = globalThis;
+const http: { fetch: (url: string | URL | Request, init?: BunFetchRequestInit) => Promise<Response> } = globalThis;
 
 afterEach(() => {
   mock.restore();
@@ -119,4 +120,90 @@ test("a transient failure retries once, then numeric closed status slows polling
   expect(saved.map(r => [r.roundAt, r.reading.open])).toEqual([
     ["2026-12-19T22:13:00.000Z", false], ["2026-12-19T22:28:00.000Z", false],
   ]);
+});
+
+test("proxy file preserves order and environment configuration replaces it", () => {
+  const file = " # pool\r\n http://one:8080 \r\n\nhttp://two:3128\n";
+  expect(proxyUrls(undefined, "# empty\n")).toBeUndefined();
+  expect(proxyUrls(undefined, file)).toEqual(["http://one:8080/", "http://two:3128/"]);
+  expect(proxyUrls('["http://user:pass@localhost:8080"]', file)).toEqual(["http://user:pass@localhost:8080/"]);
+  expect(() => proxyUrls(undefined, file + "invalid")).toThrow(/proxies.txt/);
+});
+
+test("invalid or duplicate proxies fail startup without printing credentials", () => {
+  for (const value of ['["http://user:pass@', '[]', '["https://user:pass@host"]', '["http://a", "http://A:80/"]']) {
+    expect(() => proxyUrls(value, "http://one")).toThrow(/^SCRAPER_PROXIES [^:]+$/);
+  }
+});
+
+const a = "http://a.invalid/";
+const b = "http://b.invalid/";
+
+test("a CONNECT 403 fails over once, but an origin 429 pauses the provider", async () => {
+  const connects: string[] = [];
+  const blocked = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: {
+    data(socket, data) {
+      connects.push(data.toString().split("\r\n")[0]!);
+      socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
+    },
+  } });
+  try {
+    const first = `http://127.0.0.1:${blocked.port}`;
+    const realFetch = fetch;
+    const requests = spyOn(http, "fetch").mockImplementation(async (url, init) => {
+      if (typeof init?.proxy === "object" && "url" in init.proxy && init.proxy.url === first) return realFetch(url, init);
+      return waitwellResponse(true, 7);
+    });
+    const saved: number[] = [];
+    const run = recorder([oak], async rows => { saved.push(...rows.map(r => r.reading.waiting!)); }, [first, b]);
+    setSystemTime(start);
+    await run();
+    requests.mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "120" } }));
+    for (const minute of [1, 2, 3]) {
+      setSystemTime(start + minute * 60_000);
+      await run();
+    }
+    expect(connects).toEqual(["CONNECT api.waitwell.us:443 HTTP/1.1"]);
+    expect(requests.mock.calls.map(([, init]) => init?.proxy)).toEqual(
+      [first, b, b, b].map(url => ({ url, respectNoProxy: false })));
+    expect(saved).toEqual([7, 7]);
+  } finally {
+    blocked.stop(true);
+  }
+});
+
+test("a down pool never goes direct and only one provider probes after cooldown", async () => {
+  const error = Object.assign(new Error("private proxy URL"), { code: "ECONNREFUSED" });
+  const logs = spyOn(console, "error").mockImplementation(() => {});
+  const requests = spyOn(http, "fetch").mockRejectedValue(error);
+  const saved: number[] = [];
+  const run = recorder([oak, sfo], async rows => { saved.push(...rows.map(r => r.siteId)); }, [a]);
+  for (const minute of [0, 4, 5, 14]) {
+    setSystemTime(start + minute * 60_000);
+    await run();
+  }
+  expect(requests).toHaveBeenCalledTimes(3);
+  expect(JSON.stringify(logs.mock.calls)).not.toContain("private proxy URL");
+  requests.mockImplementation(async url => String(url).includes("waitwell") ? waitwellResponse(true, 1) : Response.json({ numWaiting: 3 }));
+  for (const minute of [15, 16]) {
+    setSystemTime(start + minute * 60_000);
+    await run();
+  }
+  expect(saved.sort()).toEqual([-1, OAK.siteId, OAK.siteId]);
+  expect(requests.mock.calls.every(([, init]) => !!init?.proxy)).toBe(true);
+});
+
+test("two ambiguous failures quarantine only the affected provider, including on the last attempt", async () => {
+  const requests = spyOn(http, "fetch").mockImplementation(async url => {
+    if (String(url).includes("waitwell")) throw new Error("connection reset");
+    return Response.json({ numWaiting: 3 });
+  });
+  const run = recorder([oak, sfo], async () => {}, [a, b]);
+  for (const minute of [0, 1, 2, 5, 6]) {
+    setSystemTime(start + minute * 60_000);
+    await run();
+  }
+  const attempts = requests.mock.calls.filter(([url]) => String(url).includes("waitwell"));
+  expect(attempts.map(([, init]) => init?.proxy)).toEqual([a, b, b, a, a, b].map(url => ({ url, respectNoProxy: false })));
+  expect(requests.mock.calls.length - attempts.length).toBe(5);
 });

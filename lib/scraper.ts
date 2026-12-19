@@ -28,10 +28,12 @@ export interface Snapshot {
   state?: LoungeState;
 }
 
+export type ReadFetch = (url: string, options?: RequestInit) => Promise<Response>;
+
 export interface Scraper {
   provider: string;
   externalId: string;
-  read(signal: AbortSignal): Promise<Snapshot>;
+  read(request: ReadFetch): Promise<Snapshot>;
 }
 
 export interface Site {
@@ -50,8 +52,10 @@ export class ReadError extends Error {
 }
 
 // Only for idempotent reads. The runner handles retry and backoff across requests.
-export async function fetchReading(url: string, options: RequestInit) {
-  const response = await fetch(url, options).catch(cause => {
+export async function fetchReading(url: string, options: RequestInit | undefined, signal: AbortSignal, proxy?: string) {
+  const response = await fetch(url, {
+    ...options, signal, proxy: proxy ? { url: proxy, respectNoProxy: false } : undefined,
+  }).catch(cause => {
     throw new ReadError(0, null, { cause });
   });
   if (!response.ok) {

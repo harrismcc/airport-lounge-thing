@@ -2,7 +2,7 @@
 // See LEARNINGS.md for why the API is called this way.
 
 import { OAK, type Lounge } from "./lounges";
-import { fetchReading, type Scraper } from "./scraper";
+import type { ReadFetch, Scraper } from "./scraper";
 
 // Everything except getQueueStatus is OAK-only for now.
 const QUEUE_ID = OAK.queueId;
@@ -30,12 +30,11 @@ class Session {
 
   constructor(private siteId = OAK.siteId) {}
 
-  async request(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<any> {
+  async request(path: string, init: { method?: string; body?: unknown; fetch?: ReadFetch } = {}): Promise<any> {
     const url = `https://api.waitwell.us/api/${this.siteId}/${path}`;
     const options = {
       method: init.method ?? "GET",
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      signal: init.signal,
       headers: {
         "user-agent":
           "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
@@ -46,7 +45,7 @@ class Session {
         cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; "),
       },
     };
-    const res = init.signal ? await fetchReading(url, options) : await fetch(url, options);
+    const res = await (init.fetch ?? fetch)(url, options);
     for (const c of res.headers.getSetCookie()) {
       const [pair] = c.split(";");
       const i = pair!.indexOf("=");
@@ -55,6 +54,9 @@ class Session {
     const body = await res.json().catch(() => null);
     // Errors often come back as HTTP 200 with success:false.
     if (!body || typeof body !== "object" || !("success" in body) || !body.success) {
+      if (init.fetch && body && typeof body === "object" && "code" in body && Number(body.code) === 45206) {
+        throw new Error("WaitWell 45206: check request headers");
+      }
       throw new WaitWellError(res.status, body);
     }
     return body;
@@ -74,16 +76,16 @@ export async function getQueueStatus(lounge: Lounge = OAK): Promise<QueueStatus>
 }
 
 /** The site's raw client/state config: queues, hours, entry types, settings. */
-export async function getSiteState(lounge: Lounge = OAK, signal?: AbortSignal): Promise<any> {
-  return (await new Session(lounge.siteId).request("client/state", { signal })).data;
+export async function getSiteState(lounge: Lounge = OAK, request?: ReadFetch): Promise<any> {
+  return (await new Session(lounge.siteId).request("client/state", { fetch: request })).data;
 }
 
 export function waitwell(lounge: Lounge): Scraper {
   return {
     provider: "waitwell",
     externalId: String(lounge.siteId),
-    async read(signal) {
-      const data = await getSiteState(lounge, signal);
+    async read(request) {
+      const data = await getSiteState(lounge, request);
       const q = data.Queues.find((queue: any) => queue.id === lounge.queueId);
       if (!q) throw new Error(`queue ${lounge.queueId} missing from client/state`);
       const hours = Object.values<{ OpenTime: string; CloseTime: string }>(q.QueueHours ?? {})[0];

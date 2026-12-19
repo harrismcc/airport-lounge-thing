@@ -1,11 +1,11 @@
 # Debian-based (glibc) image: DuckDB's prebuilt bindings are built for glibc.
-FROM oven/bun:1.3.14-slim
+FROM oven/bun:1.4.4-slim
 WORKDIR /app
 
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production
 
-COPY index.ts ./
+COPY index.ts proxies.txt ./
 COPY lib ./lib
 
 # The database lives on a volume so it survives container restarts and rebuilds.

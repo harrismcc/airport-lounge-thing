@@ -1,12 +1,12 @@
-import { fetchReading, type Scraper } from "./scraper";
+import type { Scraper } from "./scraper";
 
 export function waitwhile(location: string): Scraper {
   return {
     provider: "waitwhile",
     externalId: location,
-    async read(signal) {
+    async read(request) {
       const url = `https://api.waitwhile.com/v2/public/locations/${encodeURIComponent(location)}`;
-      const response = await fetchReading(url, { signal });
+      const response = await request(url);
       const data: any = await response.json();
       return {
         reading: {

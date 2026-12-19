@@ -43,6 +43,21 @@ bun install
 bun run index.ts   # writes to lounges.duckdb; set DB_PATH to change
 ```
 
+### Optional HTTP proxies
+
+The recorder reads `proxies.txt` at startup, one HTTP URL per line. It ignores blank lines and lines starting with `#`. The Docker image bundles this file, so rebuild after edits or mount a replacement at `/app/proxies.txt`. With no entries, Bun uses its normal network settings.
+
+Keep credentials out of this public file. Set `SCRAPER_PROXIES` to a JSON array to replace the file's list. For `docker run`, also pass `-e SCRAPER_PROXIES` before the image name. Use Bun 1.4.4 as in the Docker image so a proxy refusing a CONNECT tunnel is distinguishable from a provider rejecting a read.
+
+```bash
+export SCRAPER_PROXIES='["http://user:password@proxy-a.example:8080","http://proxy-b.example:8080"]'
+docker compose up -d
+```
+
+Use distinct HTTP URLs, percent-encode credentials, and supply at least two endpoints for failover. Each provider sticks to a working proxy. A network failure allows one retry on a different endpoint within the minute. If none is available, the recorder keeps earlier samples and skips the rest of that provider's round. A configured pool never falls back to a direct connection, even for `NO_PROXY` hosts.
+
+Connection refusal or proxy DNS failure takes an endpoint out of service for all providers. Two consecutive ambiguous failures (such as timeouts) isolate it only for that provider. After 5 minutes, a normal read tests recovery. Failed probes double the delay up to 60 minutes. The pool resets on restart. Logs number proxies from 1 in configuration order. Provider 403 and 429 responses still pause that provider and honor `Retry-After`.
+
 ## Analyze
 
 Open the database with the [DuckDB CLI](https://duckdb.org/docs/installation/):
