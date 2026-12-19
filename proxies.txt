@@ -1,1 +1,0 @@
-# One approved HTTP proxy URL per line. This file is public; keep credentials in SCRAPER_PROXIES.
