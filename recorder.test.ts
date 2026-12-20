@@ -47,7 +47,7 @@ test("legacy history, both providers and typed size buckets survive restart", as
       return Response.json({ isWaitlistOpen: true, isWaitlistFull: false, numWaiting: 40, numWaitingGuests: 78,
         numServing: 24, numServingGuests: 45, wait: [10320, -1, 0][round],
         waitInterval: { lower: 10200, upper: 11400 }, numWaitingByPartySize: { 1: 18, 2: 13, 3: 3, 4: 5, 5: 1, 6: 0 },
-        numServingByPartySize: { 2: 9 }, waitByPartySize: { 2: 10320 } });
+        numServingByPartySize: { 2: 9 }, waitByPartySize: { 2: [10320, -1, 0][round] } });
     });
     const sites = [oak, sfo];
     for (; round < 3; round++) {

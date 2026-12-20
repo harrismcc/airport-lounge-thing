@@ -24,7 +24,8 @@ export function waitwhile(location: string): Scraper {
           waitUpperSeconds: known(data.waitInterval?.upper),
           waitingPartiesBySize: data.numWaitingByPartySize,
           servingPartiesBySize: data.numServingByPartySize,
-          waitSecondsByPartySize: data.waitByPartySize,
+          waitSecondsByPartySize: data.waitByPartySize &&
+            Object.fromEntries(Object.entries(data.waitByPartySize).filter(([, seconds]) => seconds !== -1)),
         },
       };
     },

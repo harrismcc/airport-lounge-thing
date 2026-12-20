@@ -55,3 +55,15 @@ Shared scratchpad for agents working on this repo. Add what you learn about how 
 
 - Testing join against the real queue is OK, but **always leave the queue immediately** (`leaveQueue`) and use obviously fake data (`Test Ignore`, `test@example.com`, a reserved `+1 510-555-01xx` number).
 - `lujm9pehr` is Harris's real ticket. Don't cancel it.
+
+# Waitwhile learnings
+
+## Finding lounges (Dec 2026)
+
+- `GET https://api.waitwhile.com/v2/public/locations/{slug-or-id}` takes either the slug (`the-club-sfo`) or the location ID. No headers needed.
+- `GET /v2/public/accounts/{accountShortName}` lists the account's services, and each service carries `locationIds`/`activeLocationIds`. That leaks locations no public list mentions (it found The Club MCO A4, Connecta BNA, Capital One LAS, Plaza Premium YVR/YUL/YEG/GRU).
+- `GET /v2/public/accounts/{account}/locations` is the location directory. It only works when `styling.locationDirectory.isEnabled` (403 `location_directory_not_active` for `clublounges`), and lists only some locations.
+- `GET /v2/public/locations/search?q=` only covers `isPublicSearch` businesses; no lounges show up.
+- Known lounge accounts: `clublounges`, `alaskalounge`, `capitalonelounges`, `zs-plazapremiumgroup`, `no1lounges`, `turkishloungeiad` (also runs Primeclass JFK).
+- Rate limit: about 1,000 requests in a burst from one IP gets 429 `request_limit_exceeded`, which clears within a minute. Probe serially or spread across proxies.
+- Slug guessing (`the-club-<iata>[-terminal]`, `<iata>-capitalonelounge`, `alaskalounge<iata>`, `plazapremium<iata>`) across ~120 airports found nothing beyond the crowd-sourced lists ([awardhelper.com/lounges](https://www.awardhelper.com/lounges), [summyfeb12/airportlounges-waitlist-links](https://github.com/summyfeb12/airportlounges-waitlist-links)) plus the account leaks.

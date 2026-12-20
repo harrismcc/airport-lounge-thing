@@ -1,6 +1,6 @@
 # airport-lounge-thing
 
-Records airport lounge queues in DuckDB every minute. Tracks 32 WaitWell locations (Escape Lounges and Plaza Premium at MCO) and The Club SFO on Waitwhile. SFO uses aggregate location status and needs no visitor link.
+Records airport lounge queues in DuckDB every minute. Tracks 32 WaitWell locations (Escape Lounges and Plaza Premium at MCO) and 53 Waitwhile lounges (The Club, Alaska, Capital One, Plaza Premium, No1, and a few independents). Waitwhile lounges use aggregate location status and need no visitor link.
 
 ## Run it
 

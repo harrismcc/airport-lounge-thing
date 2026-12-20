@@ -405,8 +405,8 @@ function History({
             </div>
             <p className="mt-3 text-xs muted">
               Average positions per open queue reading.{" "}
-              {site === "-1" || !site
-                ? "SFO counts parties, not guests."
+              {!site || data.lounges.find((row) => String(row.site_id) === site)?.provider === "waitwhile"
+                ? "Waitwhile lounges count parties, not guests."
                 : "Gaps indicate missing counts or closed queues."}
             </p>
           </>
