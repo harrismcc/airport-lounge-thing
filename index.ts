@@ -1,5 +1,6 @@
 import { database } from "./lib/database";
-import { LOUNGES, WAITWHILE_LOUNGES } from "./lib/lounges";
+import { LOUNGES, MOVIIK_LOUNGES, WAITWHILE_LOUNGES } from "./lib/lounges";
+import { moviik } from "./lib/moviik";
 import { proxyUrls } from "./lib/proxies";
 import { recorder } from "./lib/recorder";
 import type { Site } from "./lib/scraper";
@@ -10,6 +11,7 @@ import { serve } from "./server";
 const sites: Site[] = [
   ...LOUNGES.map(lounge => ({ ...lounge, scraper: waitwell(lounge) })),
   ...WAITWHILE_LOUNGES.map(({ slug, ...lounge }) => ({ ...lounge, scraper: waitwhile(slug) })),
+  ...MOVIIK_LOUNGES.map(({ connectionKey, ...lounge }) => ({ ...lounge, scraper: moviik(connectionKey) })),
 ];
 
 const path = process.env.DB_PATH ?? "lounges.duckdb";

@@ -1,6 +1,6 @@
 # airport-lounge-thing
 
-Records airport lounge queues in DuckDB every minute. Tracks 32 WaitWell locations (Escape Lounges and Plaza Premium at MCO) and 53 Waitwhile lounges (The Club, Alaska, Capital One, Plaza Premium, No1, and a few independents). Waitwhile lounges use aggregate location status and need no visitor link.
+Records airport lounge queues in DuckDB every minute. Tracks 32 WaitWell locations (Escape Lounges and Plaza Premium at MCO), 56 Waitwhile lounges (The Club, Alaska, Capital One, Plaza Premium, No1, Delta Sky Club entry at PHX, PBI and BOS A6, and a few independents), and the Delta Sky Club entry queue at TPA on Moviik. Waitwhile lounges use aggregate location status and need no visitor link.
 
 ## Run it
 
@@ -113,5 +113,6 @@ FROM readings_local WHERE airport = 'SFO' ORDER BY taken_at DESC LIMIT 10;
 - `lib/recorder.ts`: runs providers in parallel and sites within a provider sequentially. Retries transient reads once. A 403 or 429 pauses only that provider, respecting `Retry-After` or backing off from 5 to 60 minutes.
 - `lib/database.ts`: upgrades existing databases at startup and writes shared readings and state changes.
 - `lib/waitwhile.ts`: read-only Waitwhile location adapter. The endpoint is undocumented and can change.
+- `lib/moviik.ts`: read-only adapter for Delta's Moviik virtual-ticket dispensers (TPA). It logs in with the club's QR-code key and never takes a ticket.
 - `lib/lounges.ts`: the lounges to track, with their WaitWell site and queue IDs.
 - `lib/waitwell.ts`: unofficial WaitWell SDK: queue status and config for any lounge; join, leave, and ticket status for OAK only. See `LEARNINGS.md` for how the API works.

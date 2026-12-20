@@ -129,4 +129,14 @@ export const WAITWHILE_LOUNGES: WaitwhileLounge[] = [
   // Independent
   { siteId: -52, slug: "turkishloungeiad", airport: "IAD", name: "Turkish Airlines Lounge IAD", timeZone: "America/New_York" },
   { siteId: -53, slug: "primeclassloungejfk", airport: "JFK", name: "Primeclass Lounge JFK", timeZone: "America/New_York" },
+  // Delta Sky Club entry queues. They often sit empty while the club has room, and most clubs have none.
+  // The deltalounges account's other locations are in-club service desks, not entry.
+  { siteId: -54, slug: "deltalng-phx-f8", airport: "PHX", name: "Delta Sky Club PHX", timeZone: "America/Phoenix" },
+  { siteId: -55, slug: "deltalng-pbi-c4", airport: "PBI", name: "Delta Sky Club PBI", timeZone: "America/New_York" },
+  { siteId: -56, slug: "deltalng-bos-a6", airport: "BOS", name: "Delta Sky Club BOS A6", timeZone: "America/New_York" },
+];
+
+// Delta Sky Club entry queues on Moviik, keyed by the virtual-ticket connection key in the club's QR code.
+export const MOVIIK_LOUNGES = [
+  { siteId: -57, connectionKey: "74A3F1", airport: "TPA", name: "Delta Sky Club TPA", timeZone: "America/New_York" },
 ];

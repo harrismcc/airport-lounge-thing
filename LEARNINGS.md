@@ -67,3 +67,12 @@ Shared scratchpad for agents working on this repo. Add what you learn about how 
 - Known lounge accounts: `clublounges`, `alaskalounge`, `capitalonelounges`, `zs-plazapremiumgroup`, `no1lounges`, `turkishloungeiad` (also runs Primeclass JFK).
 - Rate limit: about 1,000 requests in a burst from one IP gets 429 `request_limit_exceeded`, which clears within a minute. Probe serially or spread across proxies.
 - Slug guessing (`the-club-<iata>[-terminal]`, `<iata>-capitalonelounge`, `alaskalounge<iata>`, `plazapremium<iata>`) across ~120 airports found nothing beyond the crowd-sourced lists ([awardhelper.com/lounges](https://www.awardhelper.com/lounges), [summyfeb12/airportlounges-waitlist-links](https://github.com/summyfeb12/airportlounges-waitlist-links)) plus the account leaks.
+
+# Delta Sky Club learnings
+
+Found in Dec 2026 ([thread](https://ampcode.com/threads/T-01a2949c-2566-769a-bf0a-3e52bd7d5b53)). Delta has no single entry system: each club uses Waitwhile, Moviik, or only a physical line. Entry queues were found by decoding the QR code on a club's "at capacity" sign in a photo (blogs, or Reddit images via `embed.reddit.com/r/<sub>/comments/<id>/`, since reddit.com blocks scripts).
+
+- **Waitwhile** (PHX, PBI, BOS A6): signs link to `qr.delta.com/…`, which redirects to `waitwhile.com/locations/deltalng-<iata>-<gate>`. Account `deltalounges`. Its account services leak 13 more `deltalng-` locations, but all are in-club "Lounge Service Desk" queues (ATL x8, DEN, DFW, LAX, LGA, SLC), not entry; the three entry locations aren't in that list. Guessing `deltalng-<iata>-<gate>` for every Sky Club gate in Delta's directory found only these three.
+- **Moviik** (TPA): the sign opens `delta.us.moviik.com/virtual-ticket/<key>` (TPA's key is `74A3F1`). `POST /api/login {"connection_key": key}` returns `jwt_token`; `GET /api/vdispenser/services` with `Authorization: Bearer` lists the lines. `waiting_count` is omitted when a line is empty (the web app treats that as 0), and `stats.waiting_time_average` is seconds. Diamond/360/Delta One get a separate VIP line from the agent, not on the public key. Occupancy endpoints return 403/404. Keys are 6 hex chars, too many to guess.
+- `clubwaitlist.com/<IATA>/ticket.php?bid=<n>` is a public board for in-club services (member services desk, showers), not entry, and it exposes passenger names. Don't record it.
+- The Fly Delta app's occupancy levels need a SkyMiles login; not tried.

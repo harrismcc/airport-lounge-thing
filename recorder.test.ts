@@ -4,6 +4,7 @@ import { database } from "./lib/database";
 import { dashboard, type Dashboard } from "./lib/dashboard";
 import { OAK } from "./lib/lounges";
 import { proxyUrls } from "./lib/proxies";
+import { moviik } from "./lib/moviik";
 import { recorder, type Sample } from "./lib/recorder";
 import { waitwell } from "./lib/waitwell";
 import { waitwhile } from "./lib/waitwhile";
@@ -203,6 +204,24 @@ test("an inactive WaitWell location records as closed instead of failing", async
     Response.json({ success: 1, data: { Location: { Inactive: 1 }, Queues: [], JoinServiceTypes: [] } }));
   await recorder([oak], async rows => { saved.push(...rows); })();
   expect(saved.map(r => r.reading)).toEqual([{ open: false }]);
+});
+
+test("a Moviik club logs in with its key and counts omitted and priority waits", async () => {
+  const saved: Sample[] = [];
+  spyOn(http, "fetch").mockImplementation(async (url, init) => {
+    if (String(url).endsWith("/login")) {
+      return JSON.parse(String(init?.body)).connection_key === "74A3F1"
+        ? Response.json({ jwt_token: "jwt" }) : new Response(null, { status: 401 });
+    }
+    if (new Headers(init?.headers).get("authorization") !== "Bearer jwt") return new Response(null, { status: 401 });
+    return Response.json([
+      { service: { status: "active" }, waiting_count: 3, priority_waiting_count: 2, stats: { waiting_time_average: 754.6 } },
+      { service: { status: "inactive" }, stats: { waiting_time_average: 0 } }, // empty line: no waiting_count
+    ]);
+  });
+  const tpa = { siteId: -57, name: "Delta Sky Club TPA", airport: "TPA", timeZone: "America/New_York", scraper: moviik("74A3F1") };
+  await recorder([tpa], async rows => { saved.push(...rows); })();
+  expect(saved.map(r => r.reading)).toEqual([{ open: true, waiting: 5, waitSeconds: 755 }]);
 });
 
 test("proxy file preserves order and environment configuration replaces it", () => {

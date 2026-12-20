@@ -30,6 +30,8 @@ import { Input } from "@/components/ui/input";
 
 export const Route = createFileRoute("/")({ component: Overview });
 
+const PROVIDERS: Record<string, string> = { waitwell: "WaitWell", waitwhile: "Waitwhile", moviik: "Moviik" };
+
 function age(now: number, taken: number | null) {
   if (taken === null) return "Never";
   const minutes = Math.floor((now - taken) / 60000);
@@ -71,7 +73,7 @@ function HealthPanel({ data, children }: { data: Dashboard; children: React.Reac
           <div key={provider} className="border-b py-4">
             <div className="flex items-center gap-2 font-semibold">
               <Server size={16} className="muted" />
-              {provider === "waitwell" ? "WaitWell" : "Waitwhile"}
+              {PROVIDERS[provider] ?? provider}
               <span
                 className={`badge ml-auto ${label === "Healthy" ? "good" : status.running || label === "Waiting" ? "" : "warn"}`}
               >
@@ -488,7 +490,7 @@ function Lounges({ data, select }: { data: Dashboard; select: (id: string) => vo
                     {row.name}
                   </button>
                 </td>
-                <td className="muted max-md:hidden">{row.provider === "waitwell" ? "WaitWell" : "Waitwhile"}</td>
+                <td className="muted max-md:hidden">{PROVIDERS[row.provider] ?? row.provider}</td>
                 <td>
                   <span
                     className={`badge ${status === "Open" ? "good" : status === "Full" || status === "Stale" ? "warn" : ""}`}
