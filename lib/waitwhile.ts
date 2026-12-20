@@ -8,6 +8,8 @@ export function waitwhile(location: string): Scraper {
       const url = `https://api.waitwhile.com/v2/public/locations/${encodeURIComponent(location)}`;
       const response = await request(url);
       const data: any = await response.json();
+      // -1 means no estimate, e.g. when the waitlist is too long to predict.
+      const known = (seconds?: number) => seconds === -1 ? undefined : seconds;
       return {
         reading: {
           open: data.isWaitlistOpen,
@@ -17,9 +19,9 @@ export function waitwhile(location: string): Scraper {
           waitingGuests: data.numWaitingGuests,
           servingParties: data.numServing,
           servingGuests: data.numServingGuests,
-          waitSeconds: data.wait,
-          waitLowerSeconds: data.waitInterval?.lower,
-          waitUpperSeconds: data.waitInterval?.upper,
+          waitSeconds: known(data.wait),
+          waitLowerSeconds: known(data.waitInterval?.lower),
+          waitUpperSeconds: known(data.waitInterval?.upper),
           waitingPartiesBySize: data.numWaitingByPartySize,
           servingPartiesBySize: data.numServingByPartySize,
           waitSecondsByPartySize: data.waitByPartySize,

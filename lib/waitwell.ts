@@ -86,6 +86,8 @@ export function waitwell(lounge: Lounge): Scraper {
     externalId: String(lounge.siteId),
     async read(request) {
       const data = await getSiteState(lounge, request);
+      // Deactivated locations, like Escape Lounge CNS since December 2026, list no queues.
+      if (data.Location?.Inactive) return { reading: { open: false } };
       const q = data.Queues.find((queue: any) => queue.id === lounge.queueId);
       if (!q) throw new Error(`queue ${lounge.queueId} missing from client/state`);
       const hours = Object.values<{ OpenTime: string; CloseTime: string }>(q.QueueHours ?? {})[0];

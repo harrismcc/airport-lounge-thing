@@ -44,7 +44,7 @@ test("legacy history, both providers and typed size buckets survive restart", as
     spyOn(http, "fetch").mockImplementation(async url => {
       if (String(url).includes("waitwell.us")) return waitwellResponse(true, 4 + round);
       return Response.json({ isWaitlistOpen: true, isWaitlistFull: false, numWaiting: 40, numWaitingGuests: 78,
-        numServing: 24, numServingGuests: 45, wait: [10320, null, 0][round],
+        numServing: 24, numServingGuests: 45, wait: [10320, -1, 0][round],
         waitInterval: { lower: 10200, upper: 11400 }, numWaitingByPartySize: { 1: 18, 2: 13, 3: 3, 4: 5, 5: 1, 6: 0 },
         numServingByPartySize: { 2: 9 }, waitByPartySize: { 2: 10320 } });
     });
@@ -120,6 +120,14 @@ test("a transient failure retries once, then numeric closed status slows polling
   expect(saved.map(r => [r.roundAt, r.reading.open])).toEqual([
     ["2026-12-19T22:13:00.000Z", false], ["2026-12-19T22:28:00.000Z", false],
   ]);
+});
+
+test("an inactive WaitWell location records as closed instead of failing", async () => {
+  const saved: Sample[] = [];
+  spyOn(http, "fetch").mockImplementation(async () =>
+    Response.json({ success: 1, data: { Location: { Inactive: 1 }, Queues: [], JoinServiceTypes: [] } }));
+  await recorder([oak], async rows => { saved.push(...rows); })();
+  expect(saved.map(r => r.reading)).toEqual([{ open: false }]);
 });
 
 test("proxy file preserves order and environment configuration replaces it", () => {
