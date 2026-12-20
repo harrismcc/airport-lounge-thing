@@ -1,6 +1,7 @@
 import { afterEach, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { database } from "./lib/database";
+import { dashboard, type Dashboard } from "./lib/dashboard";
 import { OAK } from "./lib/lounges";
 import { proxyUrls } from "./lib/proxies";
 import { recorder, type Sample } from "./lib/recorder";
@@ -70,6 +71,55 @@ test("legacy history, both providers and typed size buckets survive restart", as
   }
 });
 
+test("dashboard keeps unsampled sites and separates current status from open-queue history", async () => {
+  const path = `test-${crypto.randomUUID()}.duckdb`;
+  setSystemTime(start);
+  try {
+    const save = await database(path, [oak, sfo]);
+    const read = async (filter: string): Promise<Dashboard> =>
+      (await dashboard(path, {}, new URLSearchParams(filter))).json();
+    const samples = [0, 12, undefined, 99, 45].map((minutes, i) => {
+      const takenAt = new Date(start - [4, 3, 2, 1, 361][i]! * 60000).toISOString();
+      return { siteId: -1, takenAt, roundAt: takenAt, reading: {
+        open: i !== 3, waitSeconds: minutes === undefined ? undefined : minutes * 60,
+      } };
+    });
+    const [, data] = await Promise.all([save(samples), read("hours=6&site=-1")]);
+    expect(data.lounges.map(row => [row.airport, row.open])).toEqual([["OAK", null], ["SFO", false]]);
+    expect(data.points).toEqual([{ bucket: 71, average: 6, peak: 12, samples: 2, estimated: null, estimates: 0 }]);
+    expect((await read(`site=${OAK.siteId}`)).points).toEqual([]);
+    expect((await read("")).points.map(p => p.peak)).toEqual([45, 12]);
+  } finally {
+    await Bun.file(path).delete();
+  }
+});
+
+test("queue estimates use each lounge's decreases across the chart boundary and stop after a gap", async () => {
+  const path = `test-${crypto.randomUUID()}.duckdb`;
+  setSystemTime(start);
+  try {
+    const save = await database(path, [oak, sfo]);
+    const rows: Sample[] = [];
+    for (let minute = -30; minute <= 5; minute++) {
+      const takenAt = new Date(start + (minute - 360) * 60000).toISOString();
+      // 12 → 9 → 15 → 8: ten visible departures in 30 minutes, not four.
+      const waiting = minute < -20 ? 12 : minute < -10 ? 9 : minute < 0 ? 15 : 8;
+      if (minute <= 0 || minute === 5) rows.push({ siteId: -1, takenAt, roundAt: takenAt,
+        reading: { open: true, waiting, waitSeconds: minute === 5 ? 600 : undefined } });
+      rows.push({ siteId: OAK.siteId, takenAt, roundAt: takenAt,
+        reading: { open: true, waiting: minute === 5 ? 0 : 6, waitSeconds: 240 } });
+    }
+    await save(rows);
+    const data: Dashboard = await (await dashboard(path, {}, new URLSearchParams("hours=6"))).json();
+    expect(data.points).toEqual([
+      { bucket: 0, average: 4, peak: 4, samples: 5, estimated: 24, estimates: 1 },
+      { bucket: 1, average: 7, peak: 10, samples: 2, estimated: 0, estimates: 1 },
+    ]);
+  } finally {
+    await Bun.file(path).delete();
+  }
+});
+
 test("throttling one provider preserves earlier samples and honors Retry-After", async () => {
   const second = { ...oak, siteId: 2, scraper: waitwell({ ...OAK, siteId: 2 }) };
   const saved: Sample[] = [];
@@ -82,6 +132,10 @@ test("throttling one provider preserves earlier samples and honors Retry-After",
   for (const minute of [0, 1, 2]) {
     setSystemTime(start + minute * 60_000);
     await run();
+    if (minute === 1) {
+      expect(run.health.waitwell).toMatchObject({ pausedUntil: start + 120000, errors: { 2: "HTTP 429" } });
+      expect(run.health.waitwhile?.errors).toEqual({});
+    }
   }
   const rounds = Map.groupBy(saved, sample => sample.roundAt);
   expect(Array.from(rounds.values(), rows => rows.map(r => r.siteId).sort())).toEqual([[-1, OAK.siteId], [-1], [-1, OAK.siteId]]);

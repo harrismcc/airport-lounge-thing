@@ -4,6 +4,8 @@ services:
     image: ghcr.io/harrismcc/airport-lounge-thing:latest
     build: .
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
     environment:
       - SCRAPER_PROXIES
     volumes:

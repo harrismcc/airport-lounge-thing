@@ -3,12 +3,20 @@ import { OAK } from "./lounges";
 import type { Sample } from "./recorder";
 import type { Site } from "./scraper";
 
+// Dashboard queries and batches must never open independent instances concurrently.
+let pending = Promise.resolve();
+export function withDb<T>(path: string, fn: (db: DuckDBConnection) => Promise<T>) {
+  const result = pending.then(() => run(path, fn));
+  pending = result.then(() => {}, () => {});
+  return result;
+}
+
 // Leave the file available to the DuckDB CLI between batches.
-async function withDb(path: string, fn: (db: DuckDBConnection) => Promise<void>) {
+async function run<T>(path: string, fn: (db: DuckDBConnection) => Promise<T>) {
   const instance = await DuckDBInstance.create(path);
   const db = await instance.connect();
   try {
-    await fn(db);
+    return await fn(db);
   } finally {
     db.closeSync();
     instance.closeSync();
@@ -99,5 +107,6 @@ export async function database(path: string, sites: Site[]) {
       }
     }
     console.log(`${new Date().toISOString()} recorded ${saved}/${samples.length} readings, ${changes} state changes`);
+    if (saved !== samples.length) throw new Error("Incomplete reading batch");
   });
 }

@@ -8,6 +8,7 @@ You need Docker. The image is public, so there's nothing to clone or log in to:
 
 ```bash
 docker run -d --name lounge-recorder --restart unless-stopped \
+  -p 127.0.0.1:3000:3000 \
   -v lounge-data:/data ghcr.io/harrismcc/airport-lounge-thing:latest
 ```
 
@@ -40,8 +41,18 @@ With [Bun](https://bun.com) installed:
 
 ```bash
 bun install
-bun run index.ts   # writes to lounges.duckdb; set DB_PATH to change
+bun run dev   # build the dashboard and start recording; set DB_PATH to change lounges.duckdb
 ```
+
+### Dashboard
+
+Open http://localhost:3000 after starting the app. The dashboard and its read-only API have no login. Keep them on a trusted network. The Bun server serves the TanStack Start build and shares DuckDB access with the recorder. Run `bun run build` after frontend changes, then `bun run start` to serve the build, or `bun index.ts` for recording alone. Set `PORT` to change the Bun server port.
+
+The dashboard refreshes every 30 seconds. Search by airport, lounge or provider, sort by wait, or click a lounge name to chart its history. Times use the browser's time zone.
+
+Orange shows provider estimates. Blue divides each lounge's queue length by its rate of visible decreases over the preceding 30 minutes. For example, 8 waiting after 10 positions cleared in 30 minutes gives 24 minutes. An empty open queue counts as zero. Otherwise the estimate requires at least 3 positions of decreases and 28 minutes of continuous open readings with no gap over 2 minutes. Arrivals can mask departures, and cancellations look like admissions. Neither line measures individual waits. Each averages its available open readings independently, so coverage can differ. Hover to compare sample counts.
+
+Scraper errors and cooldowns reflect the current process. The dashboard marks readings stale after 3 minutes (17 for closed queues) and hides stale waits. The last reading and history survive restarts.
 
 ### Optional HTTP proxies
 

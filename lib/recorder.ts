@@ -53,30 +53,38 @@ async function sample(site: Site, start: number, pool?: ProxyPool): Promise<Samp
   }
 }
 
+export interface Health {
+  running: boolean;
+  pausedUntil: number;
+  errors: Record<number, string>;
+  writeFailed: boolean;
+}
+
 // Each provider has its own sequential queue and cooldown. Different providers run concurrently.
-function providerPoller(sites: Site[], pool?: ProxyPool) {
+function providerPoller(sites: Site[], health: Health, pool?: ProxyPool) {
   const nextPoll = new Map<number, number>();
-  let pausedUntil = 0;
   let backoff = 5 * MINUTE;
   return async (start: number) => {
     const samples: Sample[] = [];
-    if (start < pausedUntil) return samples;
+    if (start < health.pausedUntil) return samples;
     for (const site of sites) {
       if (start < (nextPoll.get(site.siteId) ?? 0)) continue;
       try {
         const result = await sample(site, start, pool);
+        delete health.errors[site.siteId];
         samples.push(result);
         if (result.reading.open === false) {
           const minutes = closedDelay(site.timeZone, result.state?.openTime);
           nextPoll.set(site.siteId, Math.floor(start / MINUTE) * MINUTE + minutes * MINUTE);
         } else nextPoll.delete(site.siteId);
       } catch (err) {
+        health.errors[site.siteId] = err instanceof ReadError ? err.message : err instanceof NoProxy ? "No proxy available" : "Read failed";
         console.error(new Date().toISOString(), `${site.name} failed:`, pool && err instanceof Error ? err.message : err);
         if (err instanceof NoProxy) return samples;
         if (err instanceof ReadError && (err.status === 403 || err.status === 429)) {
-          pausedUntil = Date.now() + retryDelay(err.retryAfter, backoff);
+          health.pausedUntil = Date.now() + retryDelay(err.retryAfter, backoff);
           backoff = Math.min(backoff * 2, 60 * MINUTE);
-          console.warn(`Pausing ${site.scraper.provider} until ${new Date(pausedUntil).toISOString()}`);
+          console.warn(`Pausing ${site.scraper.provider} until ${new Date(health.pausedUntil).toISOString()}`);
           return samples;
         }
       }
@@ -89,27 +97,31 @@ function providerPoller(sites: Site[], pool?: ProxyPool) {
 export function recorder(sites: Site[], save: (samples: Sample[]) => Promise<void>, proxies?: string[]) {
   const pool = proxies && new ProxyPool(proxies);
   const groups = Map.groupBy(sites, site => site.scraper.provider);
-  // Serialize file access, but let a healthy provider keep sampling across slow rounds.
-  let writer = Promise.resolve();
-  const pollers = Array.from(groups.values(), group => {
-    const poll = providerPoller(group, pool);
-    let running = false;
+  const health: Record<string, Health> = {};
+  const pollers = Array.from(groups, ([provider, group]) => {
+    const status: Health = { running: false, pausedUntil: 0, errors: {}, writeFailed: false };
+    health[provider] = status;
+    const poll = providerPoller(group, status, pool);
     return async (start: number) => {
-      if (running) return;
-      running = true;
+      if (status.running) return;
+      status.running = true;
       try {
         const samples = await poll(start);
         if (!samples.length) return;
-        const write = () => save(samples);
-        writer = writer.then(write, write);
-        await writer;
+        try {
+          await save(samples);
+        } catch (error) {
+          status.writeFailed = true;
+          throw error;
+        }
+        status.writeFailed = false;
       } finally {
-        running = false;
+        status.running = false;
       }
     };
   });
-  return async () => {
+  return Object.assign(async () => {
     const start = Date.now();
     await Promise.all(pollers.map(poll => poll(start)));
-  };
+  }, { health });
 }

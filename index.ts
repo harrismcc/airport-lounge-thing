@@ -5,6 +5,7 @@ import { recorder } from "./lib/recorder";
 import type { Site } from "./lib/scraper";
 import { waitwell } from "./lib/waitwell";
 import { waitwhile } from "./lib/waitwhile";
+import { serve } from "./server";
 
 const sites: Site[] = [
   ...LOUNGES.map(lounge => ({ ...lounge, scraper: waitwell(lounge) })),
@@ -22,6 +23,7 @@ const safeReadings = () => takeReadings().catch(err => console.error(new Date().
 
 // As a container's PID 1, Bun ignores SIGTERM unless it has a handler.
 process.on("SIGTERM", () => process.exit(0));
+if (Bun.argv.includes("--dashboard")) await serve(path, takeReadings.health);
 await safeReadings();
 Bun.cron("* * * * *", safeReadings);
 console.log(`Recording ${sites.length} lounges every minute to ${path}`);
