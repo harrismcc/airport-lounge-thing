@@ -1,0 +1,19 @@
+proxies.txt
+  s_5661fdc0f5f3d7::t_f94caf242981e1 6-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9610f44f155f7973bdf17fe8ce97ef7914d1c141",
+  "prompts": {},
+  "sessions": {
+    "s_5661fdc0f5f3d7": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I7eNB5CMiwvqMKATzxr",
+        "model": "unknown"
+      },
+      "human_author": null
+    }
+  }
+}
