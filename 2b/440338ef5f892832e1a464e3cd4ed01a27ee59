@@ -1,0 +1,169 @@
+lib/delta.ts
+  s_1f7b53f9b5c482::t_ade16b3d28b8a5 1-61
+index.ts
+  s_17996320a45e4f::t_029880cd506d3d 67-68,73
+  s_31cbbed24c24d4::t_fd97002c37fc43 86,92-101
+  s_73e4a1cd12099b::t_6f1b3abab27943 136
+  s_75bf0101d62950::t_13be9bde0662d7 117,119
+  s_1e77fc2fb4842b::t_7badb76827cae9 175-177,183-185,188-190
+  s_cb4ca911631f4c::t_f54b7d2b5b66c0 27
+  s_2e02695889783f::t_0d798d3dac69ef 1,3-4
+  s_4b6e84f7577e86::t_e9a5c2f13e9dd5 212
+  s_66eecf71b7b456::t_03d9ddc5f2e1b7 156
+lib/lounges.ts
+  s_168a44c78cb6c2::t_7583f83e583777 70-73
+  s_b9275cceba0321::t_95200b4c250f12 1-4,6-7,15-28
+  s_5d65211e90bbc9::t_9c7d38d9cfd073 69
+README.md
+  s_ed29064a51f433::t_b77bbd30ae1c68 64
+  s_c88ecff31590b9::t_1265a2a933fd4f 3
+  s_660c54282e1991::t_cc480fb6ec5730 65,67,72-73
+LEARNINGS.md
+  s_ea1d89ca0fbafb::t_8b9a5ccc54d3cb 58-66
+lib/waitwell.ts
+  s_66eecf71b7b456::t_3d700ed58ca9e0 4,65,71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2b440338ef5f892832e1a464e3cd4ed01a27ee59",
+  "prompts": {},
+  "sessions": {
+    "s_168a44c78cb6c2": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I71SMkNmc0ILmh9S2GJ",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_17996320a45e4f": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I72DyvjGVmNAvWshENI",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_1e77fc2fb4842b": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I72dWCac1D0izpTHPjp",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_1f7b53f9b5c482": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I71U7XE1WfOBp5GVCjw",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_2e02695889783f": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I729HSyNDTA5BcS6WOe",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_31cbbed24c24d4": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I72GAup4ey8mUwek4kj",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_4b6e84f7577e86": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I77GWDokonVWuEIKiFb",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_5d65211e90bbc9": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I71g6cnP9gjmHB8aurH",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_660c54282e1991": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I78r6cEoK5m8tRZdDWD",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_66eecf71b7b456": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I784P4N10CtN3aH2C9M",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_73e4a1cd12099b": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I72NFTkbIZXUCG26soa",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_75bf0101d62950": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I72LcgSxxJURTE0WqjW",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_b9275cceba0321": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I71QWh5m1U7aam2LFkM",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_c88ecff31590b9": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I78IBNukySY1IAQIn16",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_cb4ca911631f4c": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I72Brv2TrTR0joAkLFw",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_ea1d89ca0fbafb": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I78uaR4o6ynda7EPYto",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    },
+    "s_ed29064a51f433": {
+      "agent_id": {
+        "tool": "amp",
+        "id": "TU-035I78Sn5JMrTrr6zB3A6r",
+        "model": "unknown"
+      },
+      "human_author": "harrismcc <git@harrismccullers.com>"
+    }
+  }
+}
