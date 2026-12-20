@@ -94,6 +94,27 @@ test("dashboard keeps unsampled sites and separates current status from open-que
   }
 });
 
+test("queue charts distinguish missing, closed and empty readings and use each airport's local hour", async () => {
+  const path = `test-${crypto.randomUUID()}.duckdb`;
+  setSystemTime(start);
+  try {
+    const east = { ...oak, timeZone: "America/New_York" };
+    const save = await database(path, [east, sfo]);
+    await save([6, 0, undefined, 90, 4, 15].map((waiting, i) => {
+      const takenAt = new Date(start - [1, 2, 3, 4, 6, 361][i]! * 60000).toISOString();
+      return { siteId: i === 0 ? -1 : oak.siteId, takenAt, roundAt: takenAt,
+        reading: { open: i !== 3, waiting } };
+    }));
+    const data: Dashboard = await (await dashboard(path, {}, new URLSearchParams("hours=6"))).json();
+    expect(data.queues.find(q => q.bucket === 71)).toMatchObject({ readings: 4, known: 2, empty: 1, mean: 3, longest: 6 });
+    expect(data.hourly.map(q => [q.local_hour, q.mean]).sort()).toEqual([[14, 6], [17, 2]]);
+    const single: Dashboard = await (await dashboard(path, {}, new URLSearchParams("hours=6&site=-1"))).json();
+    expect(single.queues.map(q => q.mean)).toEqual([6]);
+  } finally {
+    await Bun.file(path).delete();
+  }
+});
+
 test("queue estimates use each lounge's decreases across the chart boundary and stop after a gap", async () => {
   const path = `test-${crypto.randomUUID()}.duckdb`;
   setSystemTime(start);

@@ -48,7 +48,9 @@ bun run dev   # build the dashboard and start recording; set DB_PATH to change l
 
 Open http://localhost:3000 after starting the app. The dashboard and its read-only API have no login. Keep them on a trusted network. The Bun server serves the TanStack Start build and shares DuckDB access with the recorder. Run `bun run build` after frontend changes, then `bun run start` to serve the build, or `bun index.ts` for recording alone. Set `PORT` to change the Bun server port.
 
-The dashboard refreshes every 30 seconds. Search by airport, lounge or provider, sort by wait, or click a lounge name to chart its history. Times use the browser's time zone.
+The dashboard refreshes every 30 seconds. Search by airport, lounge or provider, sort by wait, or click a lounge name to chart its history. Timelines use the browser's time zone. Busy hours groups readings by each airport's local hour.
+
+Queue length averages reported positions across open readings, including zeros. Peak is the highest single count and empty is the share of those readings with nobody waiting. Missing counts and closed queues don't contribute. The readings chart counts all saved samples, including closed queues, which poll less frequently. Lower volume alone doesn't imply a scraper failure.
 
 Orange shows provider estimates. Blue divides each lounge's queue length by its rate of visible decreases over the preceding 30 minutes. For example, 8 waiting after 10 positions cleared in 30 minutes gives 24 minutes. An empty open queue counts as zero. Otherwise the estimate requires at least 3 positions of decreases and 28 minutes of continuous open readings with no gap over 2 minutes. Arrivals can mask departures, and cancellations look like admissions. Neither line measures individual waits. Each averages its available open readings independently, so coverage can differ. Hover to compare sample counts.
 

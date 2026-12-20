@@ -22,6 +22,16 @@ interface Point {
   estimates: number;
 }
 
+interface QueueStats {
+  bucket: number | null;
+  local_hour: number | null;
+  readings: number;
+  known: number;
+  empty: number;
+  mean: number | null;
+  longest: number | null;
+}
+
 export async function dashboard(path: string, health: Record<string, Health>, params: URLSearchParams) {
   const hours = Number(params.get("hours") ?? 24);
   const site = params.has("site") ? Number(params.get("site")) : null;
@@ -75,8 +85,35 @@ export async function dashboard(path: string, health: Record<string, Health>, pa
       GROUP BY bucket ORDER BY bucket`,
       [start, step, now, site],
     );
+    // Keep collection volume independent of whether an open queue reported a length or wait.
+    const queues = await db.runAndReadAll(
+      `
+      WITH counts AS (
+        SELECT floor((epoch_ms(taken_at) - $1) / $2)::INTEGER AS bucket,
+               hour(taken_at AT TIME ZONE time_zone)::INTEGER AS local_hour,
+               CASE WHEN open THEN waiting END AS positions
+        FROM readings JOIN lounges USING (site_id)
+        WHERE taken_at >= to_timestamp($1 / 1000.0) AND taken_at < to_timestamp($3 / 1000.0)
+          AND ($4::BIGINT IS NULL OR site_id = $4)
+      )
+      SELECT bucket, local_hour, count(*)::INTEGER AS readings, count(positions)::INTEGER AS known,
+             count(*) FILTER (WHERE positions = 0)::INTEGER AS empty,
+             avg(positions) AS mean, max(positions) AS longest
+      FROM counts GROUP BY GROUPING SETS ((bucket), (local_hour))`,
+      [start, step, now, site],
+    );
+    const stats = queues.getRowObjectsJS();
     return Response.json(
-      { now, start, step, health, lounges: latest.getRowObjectsJS(), points: history.getRowObjectsJS() },
+      {
+        now,
+        start,
+        step,
+        health,
+        lounges: latest.getRowObjectsJS(),
+        points: history.getRowObjectsJS(),
+        queues: stats.filter((row) => row.bucket !== null),
+        hourly: stats.filter((row) => row.local_hour !== null),
+      },
       { headers: { "Cache-Control": "no-store" } },
     );
   });
@@ -89,4 +126,6 @@ export interface Dashboard {
   health: Record<string, Health>;
   lounges: LoungeRow[];
   points: Point[];
+  queues: QueueStats[];
+  hourly: QueueStats[];
 }
